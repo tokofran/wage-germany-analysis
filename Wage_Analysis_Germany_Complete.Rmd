@@ -1,0 +1,1829 @@
+---
+title: "Wage Determinants and Gender Pay Differentials in the German Labor Market"
+subtitle: "An Integrated Econometric and Machine Learning Analysis"
+author: |
+  | Frank Leonel Toko, M.Sc. Statistics | Data Scientist
+date: "`r format(Sys.Date(), '%B %Y')`"
+output: 
+  bookdown::pdf_document2:
+    toc: true
+    lof: true
+    lot: true
+    toc_depth: 3
+    number_sections: true
+    fig_caption: true
+    keep_tex: true
+    latex_engine: pdflatex
+    citation_package: natbib
+documentclass: report
+header-includes:
+  - \usepackage{booktabs}
+  - \usepackage{longtable}
+  - \usepackage{array}
+  - \usepackage{multirow}
+  - \usepackage{wrapfig}
+  - \usepackage{float}
+  - \usepackage{colortbl}
+  - \usepackage{pdflscape}
+  - \usepackage{tabu}
+  - \usepackage{threeparttable}
+  - \usepackage{amsmath}
+  - \usepackage{amssymb}
+  - \floatplacement{figure}{htbp}
+  - \floatplacement{table}{htbp}
+  - \usepackage{afterpage}
+fontsize: 11pt
+geometry: margin=1in
+bibliography: references.bib
+biblio-style: apalike
+---
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE,
+  fig.width = 7,
+  fig.height = 4.5,
+  fig.align = 'center',
+  cache = FALSE,
+  fig.pos = 'htbp'
+)
+
+# clean the complete environment
+rm(list = ls())
+
+# Set seed for reproducibility
+set.seed(42)
+```
+
+
+# Abstract {-}
+
+This study presents a comprehensive analysis of wage determinants and gender pay differentials in the German labor market, integrating classical econometric approaches with modern machine learning techniques. Building upon the foundational works of @becker1964 on human capital, @mincer1974 on earnings equations, and @oaxaca1973 and @blinder1973 on wage decomposition, we employ a multi-method approach to understand the complex interplay of education, experience, institutional factors, and demographic characteristics in wage determination.
+
+Using simulated data (N=35,000) that reflects key German labor market characteristics—including the dual education system (*Ausbildung*), works councils (*Betriebsräte*), collective bargaining agreements (*Tarifverträge*), and East-West regional differences—we estimate extended Mincer equations, conduct threefold Oaxaca-Blinder decompositions following @neumark1988, and compare OLS regression with Random Forest and XGBoost models for wage prediction.
+
+Our findings reveal significant returns to education (approximately 4.2% per additional year of schooling), a raw gender wage gap of approximately 8% in log points, and meaningful wage premiums associated with German institutional features (+5.5% for works councils, +3.4% for collective agreements). The Oaxaca-Blinder decomposition shows that 
+27.3% of the gender gap is attributable to differences in observable characteristics (sectoral segregation, occupational sorting, experience gaps), while 69.4% remains  unexplained --- potentially reflecting discrimination, unobserved productivity differences, or differential bargaining power. Regional analysis confirms a persistent East Germany wage penalty of approximately 14%, even after controlling for education, experience, sector, and occupation. Regarding predictive performance, OLS achieves a test $R^2$ of 0.25, marginally outperforming XGBoost (0.24) and Random Forest (0.21) on out-of-sample data, though ensemble methods better capture nonlinear relationships in-sample. Feature importance analysis confirms that tenure, experience, and education are the dominant wage predictors, consistent with human capital theory.
+
+**Keywords:** Wage determinants, Gender pay gap, Human capital theory, Mincer equation, Oaxaca-Blinder decomposition, German labor market, Works councils, Collective bargaining, Machine learning, Random Forest, XGBoost
+
+**JEL Classification:** J31 (Wage Level and Structure), J71 (Labor Discrimination), C21 (Cross-Sectional Models), C45 (NN and Related Topics), C53 (Forecasting Models)
+
+
+# Introduction
+
+## Motivation and Research Questions
+
+Understanding wage determination mechanisms and pay differentials remains a central question in labor economics, with profound implications for social policy, labor market regulation, and individual welfare. The gender wage gap, in particular, has persisted across developed economies despite decades of equal pay legislation and increasing female labor force participation. In Germany, this gap has been consistently higher than the European Union average, with raw differences exceeding 18%.
+
+The German labor market presents a particularly interesting context for wage analysis due to its distinctive institutional framework. The dual vocational training system (*Ausbildung*), which combines apprenticeships with classroom learning, creates unique human capital accumulation pathways not captured by standard years-of-schooling measures. Works councils (*Betriebsräte*) and sectoral collective bargaining agreements (*Tarifverträge*) influence wage-setting mechanisms in ways that differ substantially from Anglo-Saxon labor markets. Furthermore, persistent East-West disparities following German reunification in 1990 add a regional dimension to wage inequality.
+
+This study addresses three fundamental research questions:
+
+1. **What are the quantitative returns to different forms of human capital** (formal education, vocational training, work experience) in the German context?
+
+2. **To what extent can observed gender wage differentials be explained by differences in worker characteristics** versus differential returns to those characteristics (which may reflect discrimination or unobserved factors)?
+
+3. **Can modern machine learning algorithms improve wage prediction accuracy** while maintaining economic interpretability, and what do feature importance measures reveal about wage determination?
+
+## Contribution and Scope
+
+This analysis makes several contributions to applied labor economics and data science. Methodologically, it demonstrates the complementarity between classical econometric approaches and machine learning techniques. While econometric models provide theoretically-grounded parameter estimates amenable to causal interpretation, machine learning models excel at capturing complex nonlinearities and interactions. By employing both approaches, we gain insights into both the "why" (through coefficients and decompositions) and the "what" (through prediction accuracy and feature importance).
+
+Substantively, the analysis provides a comprehensive examination of how Germany's institutional framework—often cited as a model of "coordinated market economy"—shapes wage outcomes. The inclusion of variables measuring works council presence, collective bargaining coverage, and vocational training allows us to quantify the wage effects of these distinctly German institutions.
+
+## Structure of the Analysis
+
+The remainder of this study proceeds as follows. Chapter 2 reviews the theoretical foundations, beginning with human capital theory and the Mincer earnings function, then covering wage decomposition techniques and their extensions. Chapter 3 describes the data generation process and presents descriptive statistics. Chapter 4 presents econometric results from progressively richer specifications of the Mincer equation. Chapter 5 applies the Oaxaca-Blinder decomposition to quantify explained versus unexplained components of the gender wage gap. Chapter 6 introduces Random Forest and XGBoost models, comparing their predictive performance. Chapter 7 discusses findings, policy implications, and limitations. Chapter 8 concludes.
+
+
+
+# Theoretical Framework and Literature Review
+
+## Human Capital Theory
+
+@becker1964 established the foundational framework for understanding education and training as investments that increase individual productivity and earnings. The human capital model predicts positive returns to schooling and work experience, with diminishing marginal returns due to depreciation and shorter remaining working life for older workers.
+
+The key insight is that individuals make rational investment decisions by comparing the present value of expected future earnings gains against the direct and opportunity costs of education. This framework generates testable predictions about the relationship between schooling, experience, and wages.
+
+## The Mincer Earnings Function
+
+@mincer1974 formalized human capital theory into an empirically tractable log-linear earnings equation. The canonical Mincer equation takes the form:
+
+$$\ln(w_i) = \beta_0 + \beta_1 S_i + \beta_2 EXP_i + \beta_3 EXP_i^2 + \varepsilon_i$$
+
+where:
+
+- $w_i$ is the wage of individual $i$
+- $S_i$ is years of schooling
+- $EXP_i$ is years of potential work experience
+- $EXP_i^2$ captures the concave experience-earnings profile
+- $\varepsilon_i$ is an error term capturing unobserved factors
+
+The coefficient $\beta_1$ represents the **return to schooling**, typically interpreted as the percentage wage increase from one additional year of education. The coefficients $\beta_2 > 0$ and $\beta_3 < 0$ capture the inverted-U shaped experience-earnings profile, reflecting on-the-job skill accumulation with diminishing returns.
+
+### Theoretical Derivation
+
+The log-linear form emerges naturally from a continuous-time investment model. If wages grow at rate $r$ per year of schooling, then after $S$ years: $w = w_0 e^{rS}$, which yields $\ln(w) = \ln(w_0) + rS$ upon taking logarithms.
+
+For experience, assuming on-the-job training follows a declining investment profile $k(t) = k_0(1 - t/T)$, integrating yields a quadratic relationship in experience.
+
+## Wage Discrimination and Decomposition Methods
+
+### The Oaxaca-Blinder Decomposition
+
+@oaxaca1973 and @blinder1973 independently developed techniques to partition mean wage differentials between demographic groups into components attributable to different sources. For gender wage gaps, the basic decomposition is:
+
+$$\bar{Y}_M - \bar{Y}_F = (\bar{X}_M - \bar{X}_F)' \hat{\beta}^* + \bar{X}_M'(\hat{\beta}_M - \hat{\beta}^*) + \bar{X}_F'(\hat{\beta}^* - \hat{\beta}_F)$$
+
+where:
+
+- $\bar{Y}_M, \bar{Y}_F$ are mean log wages for males and females
+- $\bar{X}_M, \bar{X}_F$ are vectors of mean characteristics
+- $\hat{\beta}_M, \hat{\beta}_F$ are estimated coefficient vectors from gender-specific regressions
+- $\hat{\beta}^*$ is a non-discriminatory reference wage structure
+
+The **explained component** (also called endowments or characteristics effect) represents the portion of the wage gap attributable to differences in observed productivity-related characteristics such as education, experience, occupation, and industry.
+
+The **unexplained component** (also called coefficients or returns effect) represents differences in the returns to characteristics. This is often interpreted as potential wage discrimination, though it may also reflect unobserved productivity differences, compensating differentials, or measurement error.
+
+### Choice of Reference Wage Structure
+
+Different choices of $\hat{\beta}^*$ yield different decompositions:
+
+1. **Oaxaca (1973)**: Uses $\hat{\beta}^* = \hat{\beta}_M$ (male wage structure)
+2. **Blinder (1973)**: Uses $\hat{\beta}^* = \hat{\beta}_F$ (female wage structure)  
+3. **Neumark (1988)**: Uses $\hat{\beta}^* = \hat{\beta}_{pooled}$ from a pooled regression
+
+We follow @neumark1988 and use the pooled coefficient vector, which provides a symmetric decomposition that doesn't privilege either group's wage structure as "non-discriminatory."
+
+### Threefold Decomposition
+
+The threefold decomposition further separates the unexplained component:
+
+$$\Delta = (\bar{X}_M - \bar{X}_F)'\hat{\beta}^* + \bar{X}_M'(\hat{\beta}_M - \hat{\beta}^*) + \bar{X}_F'(\hat{\beta}^* - \hat{\beta}_F)$$
+
+This separates the unexplained component into differential returns favoring men versus penalizing women.
+
+## German Labor Market Institutions
+
+Germany's coordinated market economy features several distinctive institutions that affect wage determination:
+
+### Dual Vocational Training System
+
+The *Ausbildung* system combines classroom education with firm-based apprenticeships, creating specific human capital. Approximately 50% of German youth enter vocational training rather than purely academic tracks. This generates wage returns beyond those captured by years of schooling alone.
+
+### Works Councils (Betriebsräte)
+
+Works councils provide worker representation in firms with more than 5 employees (upon employee request). They participate in decision-making on working conditions, hiring, and dismissals. Evidence suggests works councils are associated with wage premiums and reduced wage dispersion [@freeman1995].
+
+### Collective Bargaining (Tarifverträge)
+
+Sectoral collective agreements set wage floors and working conditions. Coverage rates vary by sector, with manufacturing traditionally having higher rates than services. Collective bargaining is associated with wage compression and reduced gender gaps [@card2004].
+
+### East-West Divide
+
+Despite reunification in 1990, persistent productivity and wage gaps remain between former East and West Germany, reflecting differences in industrial structure, infrastructure, and human capital accumulation during the division period.
+
+
+
+# Data and Methodology
+
+## Data Simulation Framework
+
+This analysis uses simulated data designed to reflect key characteristics of the German labor market. While synthetic, the data generation process incorporates empirically-motivated parameters and realistic institutional features. This approach allows for controlled analysis of theoretical relationships while avoiding confidentiality constraints of administrative data.
+
+```{r load-packages}
+# Load required packages
+library(tidyverse)
+library(knitr)
+library(kableExtra)
+library(gridExtra)
+library(scales)
+library(broom)
+library(fixest)
+library(oaxaca)
+library(ranger)
+library(xgboost)
+library(reshape2)
+```
+
+```{r data-simulation}
+
+N <- 35000 # Total observations
+
+# --- Education System (7 German levels) ---
+education_levels <- c("Hauptschule", "Realschule", "Gymnasium",
+                      "Ausbildung", "Fachhochschule", "Universitaet", "Promotion")
+education_probs <- c(0.15, 0.20, 0.25, 0.25, 0.08, 0.05, 0.02)
+education_years <- c(9, 10, 13, 12, 14, 17, 21) # Years of schooling/training
+education_returns <- c(0, 0.04, 0.075, 0.11, 0.175, 0.225, 0.3) # Halved for realism
+
+# Min clips per education for visible mins
+min_clips <- c(1800, 2000, 2200, 2400, 3000, 3500, 4000)
+
+# --- Sectors (8 major German economic sectors) ---
+sectors <- c("Automobile", "Chemical_Pharma", "Finance", "Tech_IT",
+             "Manufacturing", "Energy", "Healthcare", "Services")
+sector_premium <- c(0.175, 0.2, 0.225, 0.15, 0.06, 0.1, 0.025, 0.00) # Halved
+sector_female_share <- c(0.18, 0.35, 0.45, 0.28, 0.25, 0.22, 0.75, 0.55)
+sector_collective_coverage <- c(0.95, 0.90, 0.60, 0.40, 0.85, 0.80, 0.75, 0.50)
+
+# --- Regions (5 zones representing 16 Bundesländer) ---
+regions <- c("South_West", "West", "North", "East", "Berlin")
+region_premium <- c(0.09, 0.04, 0.025, -0.06, 0.01) # Halved
+region_probs <- c(0.25, 0.30, 0.15, 0.20, 0.10)
+region_unemployment <- c(0.03, 0.05, 0.06, 0.08, 0.09) # For realism
+
+# --- Demographics ---
+gender_levels <- c("Male", "Female")
+gender_probs <- c(0.52, 0.48)
+raw_gender_gap <- -0.16 # 16% raw wage gap (Destatis 2025)
+migration_levels <- c("German", "EU_Migrant", "Non_EU")
+migration_probs <- c(0.75, 0.15, 0.10)
+migration_penalty <- c(0, -0.015, -0.04) # Halved
+
+# --- Firm characteristics (Mitbestimmung / Co-determination) ---
+firm_size_cats <- c("Small_lt50", "Medium_50_249", "Large_250_999", "VeryLarge_1000plus")
+firm_size_probs <- c(0.35, 0.30, 0.20, 0.15)
+works_council_threshold <- 0.50 # Firms >500 employees (VeryLarge) have works councils
+
+# --- Occupation categories (5 levels) ---
+occupations <- c("Managerial", "Professional", "Technical", "Skilled_Manual", "Unskilled")
+occupation_premium <- c(0.25, 0.175, 0.075, 0.025, 0) # Halved
+
+
+# Initialize data frame
+data <- data.frame(
+  id = 1:N,
+  gender = sample(gender_levels, N, replace = TRUE, prob = gender_probs),
+  age = pmin(pmax(round(rnorm(N, mean = 42, sd = 12)), 18), 65),
+  migration_background = sample(migration_levels, N, replace = TRUE, prob = migration_probs),
+  stringsAsFactors = FALSE
+)
+
+# Education assignment function with realistic correlations
+assign_education <- function(age, gender, migration) {
+  
+  # Adjust probabilities based on cohort (younger = more educated)
+  cohort_factor <- (65 - age) / 47 # 1 = youngest, 0 = oldest
+  probs <- education_probs
+  
+  # Younger cohorts shift toward higher education (expansion of education)
+  if (cohort_factor > 0.7) {
+    probs <- probs * c(0.6, 0.8, 1.1, 1.2, 1.4, 1.8, 2.0)
+  } else if (cohort_factor > 0.4) {
+    probs <- probs * c(0.8, 0.9, 1.0, 1.1, 1.2, 1.4, 1.6)
+  }
+  
+  # Gender differences: women slightly more likely in Gymnasium/Ausbildung
+  if (gender == "Female") {
+    probs[3] <- probs[3] * 1.15 # Gymnasium
+    probs[4] <- probs[4] * 1.10 # Ausbildung
+  }
+  
+  # Migration: Non-EU slightly less likely in highest education (language/credential barriers)
+  if (migration == "Non_EU") {
+    probs[6:7] <- probs[6:7] * 0.7
+    probs[4] <- probs[4] * 1.3 # But more likely Ausbildung (integration path)
+  }
+  
+  probs <- probs / sum(probs)
+  sample(education_levels, 1, prob = probs)
+}
+
+# Apply education assignment
+data$education <- mapply(assign_education, data$age, data$gender, data$migration_background)
+
+# Add education characteristics
+data$education_num <- match(data$education, education_levels)
+data$education_years <- education_years[data$education_num]
+data$edu_return <- education_returns[data$education_num]
+data$vocational_training <- ifelse(data$education == "Ausbildung", 1, 0)
+
+# Add Experience
+data$experience <- pmax(1, data$age - data$education_years - 6) # Min 1 for log
+data$experience_sq <- (data$experience^2) / 100 # Scaled for regression
+
+
+# Migrants concentrate in specific regions
+assign_region <- function(migration) {
+  if (migration == "Non_EU") {
+    probs <- c(0.20, 0.35, 0.10, 0.15, 0.20) # More in West/Berlin
+  } else if (migration == "EU_Migrant") {
+    probs <- c(0.25, 0.35, 0.10, 0.15, 0.15)
+  } else {
+    probs <- region_probs
+  }
+  sample(regions, 1, prob = probs)
+}
+data$region <- sapply(data$migration_background, assign_region)
+data$region_num <- match(data$region, regions)
+data$region_premium <- region_premium[data$region_num]
+data$east_germany <- ifelse(data$region == "East", 1, 0)
+
+# Sector assignment with realistic correlations
+assign_sector <- function(edu, gender, migration) {
+  
+  probs <- rep(0.125, 8) # Base uniform
+  
+  # Education effects
+  if (edu %in% c("Hauptschule", "Realschule")) {
+    probs[5] <- probs[5] * 2.0 # Manufacturing
+    probs[8] <- probs[8] * 1.5 # Services
+    probs[3] <- probs[3] * 0.1 # Less Finance
+  } else if (edu == "Ausbildung") {
+    probs[1] <- probs[1] * 1.8 # Automobile (loves Ausbildung)
+    probs[5] <- probs[5] * 1.5 # Manufacturing
+    probs[2] <- probs[2] * 1.3 # Chemical
+  } else if (edu %in% c("Fachhochschule", "Universitaet", "Promotion")) {
+    probs[3] <- probs[3] * 2.0 # Finance
+    probs[4] <- probs[4] * 2.0 # Tech/IT
+    probs[2] <- probs[2] * 1.5 # Chemical/Pharma
+  }
+  
+  # Gender effects (sectoral segregation)
+  if (gender == "Female") {
+    probs[7] <- probs[7] * 3.0 # Healthcare
+    probs[8] <- probs[8] * 1.5 # Services
+    probs[3] <- probs[3] * 1.2 # Finance
+    probs[1] <- probs[1] * 0.2 # Less Automobile
+    probs[5] <- probs[5] * 0.3 # Less Manufacturing
+  }
+  
+  # Migration effects
+  if (migration == "Non_EU") {
+    probs[8] <- probs[8] * 1.5 # Services (entry point)
+    probs[1] <- probs[1] * 0.5 # Less Automobile (credential recognition)
+  }
+  
+  probs <- probs / sum(probs)
+  sample(sectors, 1, prob = probs)
+}
+data$sector <- mapply(assign_sector, data$education, data$gender, data$migration_background)
+data$sector_num <- match(data$sector, sectors)
+data$sector_premium <- sector_premium[data$sector_num]
+
+# --- Occupation assignment (within sector hierarchy) ---
+assign_occupation <- function(edu, sector_name, gender) {
+  
+  # Base probabilities vary by sector
+  if (sector_name %in% c("Finance", "Tech_IT")) {
+    probs <- c(0.15, 0.40, 0.25, 0.10, 0.10)
+  } else if (sector_name %in% c("Automobile", "Chemical_Pharma", "Manufacturing")) {
+    probs <- c(0.10, 0.20, 0.30, 0.30, 0.10)
+  } else if (sector_name == "Healthcare") {
+    probs <- c(0.05, 0.35, 0.40, 0.10, 0.10)
+  } else {
+    probs <- c(0.08, 0.25, 0.25, 0.22, 0.20)
+  }
+  
+  # Education strongly determines occupation
+  if (edu %in% c("Universitaet", "Promotion")) {
+    probs[1:2] <- probs[1:2] * 2.5 # More managerial/professional
+    probs[4:5] <- probs[4:5] * 0.2
+  } else if (edu == "Fachhochschule") {
+    probs[2:3] <- probs[2:3] * 1.8
+    probs[5] <- probs[5] * 0.3
+  } else if (edu == "Ausbildung") {
+    probs[3:4] <- probs[3:4] * 1.5
+    probs[1] <- probs[1] * 0.3
+  } else {
+    probs[4:5] <- probs[4:5] * 2.0
+    probs[1] <- probs[1] * 0.1
+  }
+  
+  # Gender barriers in management (glass ceiling)
+  if (gender == "Female") {
+    probs[1] <- probs[1] * 0.6
+    probs[2] <- probs[2] * 0.9
+  }
+  
+  probs <- probs / sum(probs)
+  sample(occupations, 1, prob = probs)
+}
+data$occupation <- mapply(assign_occupation, data$education, data$sector, data$gender)
+data$occupation_num <- match(data$occupation, occupations)
+data$occupation_premium <- occupation_premium[data$occupation_num]
+
+# Firm Size
+data$firm_size_cat <- sample(firm_size_cats, N, replace = TRUE, prob = firm_size_probs)
+data$firm_size_num <- match(data$firm_size_cat, firm_size_cats)
+
+# Works council (Betriebsrat) - mandatory in firms >500 employees
+data$works_council <- ifelse(data$firm_size_cat == "VeryLarge_1000plus", 1,
+                             ifelse(data$firm_size_cat == "Large_250_999",
+                                    sample(0:1, N, replace = TRUE, prob = c(0.7, 0.3)), 0))
+
+# Collective agreement (Tarifvertrag) - sector and firm size dependent
+data$collective_agreement <- ifelse(
+  runif(N) < sector_collective_coverage[data$sector_num] *
+    (0.8 + 0.2 * (data$firm_size_num / 4)), 1, 0
+)
+
+# Tenure (stronger in Germany than US/UK, especially with collective agreements)
+data$tenure <- pmin(pmax(round(rgamma(N, shape = 2.5, scale = 4.4)), 1), 40) # Adjusted mean ~11
+
+# Adjust for age (can't have tenure > experience)
+data$tenure <- pmin(data$tenure, data$experience)
+
+# Collective agreements increase tenure stability
+data$tenure <- data$tenure * (1 + 0.2 * data$collective_agreement)
+data$previous_firms <- pmin(pmax(rpois(N, lambda = 1.5) - 1, 0), 10)
+
+# German labor market: less job hopping than US
+data$previous_firms <- round(data$previous_firms * 0.7)
+
+# Base parameters
+beta_0 <- 8.0 # Intercept (approx 3000€ monthly gross)
+beta_exp <- 0.02 # Experience return (on log)
+beta_exp_sq <- -0.0005 # Diminishing returns
+
+# Generate error term with heteroskedasticity (variance increases with education)
+error_sd <- 0.25 + 0.02 * data$education_num
+error <- rnorm(N, mean = 0, sd = error_sd)
+
+# Construct log wage
+data$log_wage <- (
+  beta_0 +
+    data$edu_return +
+    beta_exp * log(data$experience) +
+    beta_exp_sq * data$experience_sq +
+    data$sector_premium +
+    data$region_premium +
+    data$occupation_premium +
+    0.01 * data$tenure + # Tenure effect (German specificity)
+    0.05 * data$works_council + # Mitbestimmung premium
+    0.03 * data$collective_agreement + # Tarifvertrag premium
+    migration_penalty[match(data$migration_background, migration_levels)] +
+    error
+)
+
+# Add gender gap (decomposed later)
+# Part is "explained" by sector/occupation segregation, part is "unexplained"
+unexplained_gap <- -0.06 # Discrimination/pure gap (Destatis adjusted ~6%)
+explained_gap <- raw_gender_gap - unexplained_gap # Due to characteristics
+data$log_wage <- data$log_wage + (data$gender == "Female") * unexplained_gap
+
+# Convert to monthly gross wage (Euros)
+data$monthly_gross_wage <- round(exp(data$log_wage))
+
+# Apply min/max adjustments for realism and visibility
+data$min_clip <- min_clips[data$education_num]
+data$monthly_gross_wage <- pmax(data$monthly_gross_wage, data$min_clip)
+data$monthly_gross_wage <- pmin(data$monthly_gross_wage, 20000)
+data$monthly_gross_wage <- pmax(data$monthly_gross_wage, 800) # Global min
+
+# Redefine log_wage (since mins and maxs have been applied to monthly gross wage)
+data$log_wage <- round(log(data$monthly_gross_wage), 6)
+
+# Convert factors
+data$education <- factor(data$education, levels = education_levels)
+data$gender <- factor(data$gender)
+data$region <- factor(data$region, levels = regions)
+data$sector <- factor(data$sector)
+data$occupation <- factor(data$occupation, levels = occupations)
+data$firm_size_cat <- factor(data$firm_size_cat, levels = firm_size_cats)
+data$migration_background <- factor(data$migration_background, levels = migration_levels)
+
+```
+
+The simulation incorporates:
+
+1. **German education system**: Seven levels from *Hauptschule* (9 years) to *Promotion* (doctorate, 21 years), including *Ausbildung* vocational training
+2. **Experience**: Calculated as age minus education years minus 6 (school entry age)
+3. **Regional structure**: Five zones representing 16 *Bundesländer*, with East Germany showing lower wages
+4. **Sectoral distribution**: Eight major industries with realistic wage premiums
+5. **Institutional variables**: Works councils and collective bargaining agreements
+6. **Wage generation**: Based on Mincer equation with German-specific parameters
+
+**Important Note:** While the data is simulated, the structural relationships and parameters are calibrated to reflect empirical regularities documented in the literature.
+
+## Variable Definitions and Measurement
+
+Table \ref{tab:variables} provides definitions for all variables used in the analysis.
+
+```{r variable-definitions}
+variable_defs <- data.frame(
+  Variable = c("log_wage", "monthly_gross_wage", "education_years", 
+               "experience", "experience_sq", "tenure", "gender",
+               "east_germany", "works_council", "collective_agreement",
+               "vocational_training", "sector", "occupation", "firm_size_cat"),
+  Definition = c(
+    "Natural logarithm of monthly gross wage",
+    "Monthly gross wage in Euros",
+    "Years of education/training (9-21)",
+    "Years of potential work experience",
+    "Experience squared, divided by 100",
+    "Years with current employer",
+    "Binary: Male or Female",
+    "Binary: 1 if in East Germany",
+    "Binary: 1 if works council present",
+    "Binary: 1 if covered by collective agreement",
+    "Binary: 1 if Ausbildung vocational training",
+    "Economic sector (8 categories)",
+    "Occupation level (5 categories)",
+    "Firm size category (4 categories)"
+  ),
+  Type = c("Continuous", "Continuous", "Continuous", "Continuous", 
+           "Continuous", "Continuous", "Binary", "Binary", "Binary",
+           "Binary", "Binary", "Categorical", "Categorical", "Categorical")
+)
+
+kable(variable_defs, 
+      caption = "\\label{tab:variables}Variable Definitions",
+      booktabs = TRUE,
+      longtable = F) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 10) %>%
+  column_spec(1, width = "3.5cm") %>%
+  column_spec(2, width = "8cm") %>%
+  column_spec(3, width = "2.5cm")
+```
+
+## Descriptive Statistics
+
+### Overall Summary Statistics
+
+Table \ref{tab:summary-stats} presents summary statistics for key continuous variables.
+
+```{r summary-statistics}
+summary_vars <- c("age", "education_years", "experience", "tenure", 
+                  "monthly_gross_wage", "log_wage")
+
+summary_stats <- data %>%
+  select(all_of(summary_vars)) %>%
+  pivot_longer(cols = everything()) %>%
+  group_by(name) %>%
+  summarise(
+    Mean = mean(value, na.rm = TRUE),
+    SD = sd(value, na.rm = TRUE),
+    Min = min(value, na.rm = TRUE),
+    Q25 = quantile(value, 0.25, na.rm = TRUE),
+    Median = median(value, na.rm = TRUE),
+    Q75 = quantile(value, 0.75, na.rm = TRUE),
+    Max = max(value, na.rm = TRUE),
+    .groups = 'drop'
+  ) %>%
+  mutate(
+    Variable = case_when(
+      name == "age" ~ "Age (years)",
+      name == "education_years" ~ "Education (years)",
+      name == "experience" ~ "Experience (years)",
+      name == "tenure" ~ "Tenure (years)",
+      name == "monthly_gross_wage" ~ "Monthly Wage (EUR)",
+      name == "log_wage" ~ "Log Monthly Wage",
+      TRUE ~ name
+    )
+  ) %>%
+  select(Variable, Mean, SD, Min, Q25, Median, Q75, Max)
+
+kable(summary_stats, 
+      digits = 2,
+      caption = "\\label{tab:summary-stats}Summary Statistics for Continuous Variables",
+      booktabs = TRUE,
+      format.args = list(big.mark = ",")) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 9)
+```
+
+The sample comprises `r nrow(data)` observations with mean age of `r round(mean(data$age), 1)` years. Average education is `r round(mean(data$education_years), 1)` years, with mean experience of `r round(mean(data$experience), 1)` years and mean tenure of `r round(mean(data$tenure), 1)` years. Mean monthly gross wage is €`r format(round(mean(data$monthly_gross_wage)), big.mark=",")`.
+
+### Distribution of Categorical Variables
+
+```{r categorical-distributions}
+cat_summary <- data.frame(
+  Category = c("Gender", "", "Region", "", "", "", "", 
+               "Institutional Coverage", "", "Migration Background", "", ""),
+  Level = c("Male", "Female",
+            "South-West", "West", "North", "East", "Berlin",
+            "Works Council", "Collective Agreement",
+            "German", "EU Migrant", "Non-EU"),
+  Frequency = c(
+    sum(data$gender == "Male"), sum(data$gender == "Female"),
+    sum(data$region == "South_West"), sum(data$region == "West"),
+    sum(data$region == "North"), sum(data$region == "East"),
+    sum(data$region == "Berlin"),
+    sum(data$works_council), sum(data$collective_agreement),
+    sum(data$migration_background == "German"),
+    sum(data$migration_background == "EU_Migrant"),
+    sum(data$migration_background == "Non_EU")
+  ),
+  Percentage = c(
+    mean(data$gender == "Male") * 100, mean(data$gender == "Female") * 100,
+    mean(data$region == "South_West") * 100, mean(data$region == "West") * 100,
+    mean(data$region == "North") * 100, mean(data$region == "East") * 100,
+    mean(data$region == "Berlin") * 100,
+    mean(data$works_council) * 100, mean(data$collective_agreement) * 100,
+    mean(data$migration_background == "German") * 100,
+    mean(data$migration_background == "EU_Migrant") * 100,
+    mean(data$migration_background == "Non_EU") * 100
+  )
+)
+
+kable(cat_summary,
+      digits = 1,
+      caption = "\\label{tab:categorical}Distribution of Categorical Variables",
+      booktabs = TRUE,
+      format.args = list(big.mark = ",")) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 10) %>%
+  column_spec(1, bold = TRUE)
+```
+
+The sample shows balanced gender distribution (`r round(mean(data$gender=="Male")*100, 1)`% male), with regional representation approximating German population distribution. Works council coverage is `r round(mean(data$works_council)*100, 1)`%, while collective agreement coverage reaches `r round(mean(data$collective_agreement)*100, 1)`%, reflecting Germany's high institutional density.
+
+### Wage Distributions
+
+Figure \ref{fig:wage-distributions} displays the distributions of wages in both levels and logarithms.
+
+```{r wage-distributions, fig.cap="\\label{fig:wage-distributions}Distribution of Monthly Wages and Log Wages", fig.height=4}
+p1 <- ggplot(data, aes(x = monthly_gross_wage)) +
+  geom_histogram(bins = 50, fill = "#E69F00", alpha = 0.7, color = "white") +
+  geom_density(aes(y = after_stat(count)), color = "#D55E00", linewidth = 1) +
+  scale_x_continuous(labels = comma_format(suffix = "€")) +
+  labs(x = "Monthly Gross Wage (EUR)", y = "Frequency") +
+  theme_minimal() +
+  theme(text = element_text(size = 10))
+
+p2 <- ggplot(data, aes(x = log_wage)) +
+  geom_histogram(bins = 50, fill = "#56B4E9", alpha = 0.7, color = "white") +
+  geom_density(aes(y = after_stat(count)), color = "#0072B2", linewidth = 1) +
+  labs(x = "Log(Monthly Wage)", y = "Frequency") +
+  theme_minimal() +
+  theme(text = element_text(size = 10))
+
+gridExtra::grid.arrange(p1, p2, ncol = 2)
+```
+
+The wage distribution shows right skewness typical of earnings data, while the log transformation approximates normality—justifying the log-linear specification of the Mincer equation.
+
+### Wage Patterns by Education
+
+Figure \ref{fig:wage-education} illustrates the strong positive relationship between education and wages.
+
+```{r wage-education, fig.cap="\\label{fig:wage-education}Wage Distribution by Education Level", fig.height=5}
+ggplot(data, aes(x = education, y = monthly_gross_wage, fill = education)) +
+  geom_boxplot(alpha = 0.8) +
+  scale_fill_viridis_d() +
+  scale_y_continuous(labels = comma_format(suffix = "€")) +
+  labs(x = "Education Level", y = "Monthly Gross Wage (EUR)") +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 9),
+    legend.position = "none",
+    text = element_text(size = 10)
+  )
+```
+
+Clear educational gradients are visible, with median wages rising from €`r format(round(median(data$monthly_gross_wage[data$education=="Hauptschule"])), big.mark=",")` for *Hauptschule* to €`r format(round(median(data$monthly_gross_wage[data$education=="Promotion"])), big.mark=",")` for doctorate holders.
+
+```{r education-wage-table}
+edu_summary <- data %>%
+  group_by(education) %>%
+  summarise(
+    N = n(),
+    Mean = mean(monthly_gross_wage),
+    SD = sd(monthly_gross_wage),
+    Median = median(monthly_gross_wage),
+    Min = min(monthly_gross_wage),
+    Max = max(monthly_gross_wage),
+    .groups = 'drop'
+  )
+
+kable(edu_summary,
+      digits = 0,
+      col.names = c("Education Level", "N", "Mean", "SD", "Median", "Min", "Max"),
+      caption = "\\label{tab:wage-by-education}Wage Statistics by Education Level",
+      booktabs = TRUE,
+      format.args = list(big.mark = ",")) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 10)
+```
+
+
+### Gender Wage Patterns
+
+```{r gender-wage-gap}
+gender_stats <- data %>%
+  group_by(gender) %>%
+  summarise(
+    N = n(),
+    Mean_Wage = mean(monthly_gross_wage),
+    Median_Wage = median(monthly_gross_wage),
+    Mean_Log_Wage = mean(log_wage),
+    .groups = 'drop'
+  )
+
+raw_gap_pct <- (gender_stats$Mean_Wage[gender_stats$gender == "Male"] - 
+                  gender_stats$Mean_Wage[gender_stats$gender == "Female"]) / 
+  gender_stats$Mean_Wage[gender_stats$gender == "Male"] * 100
+
+raw_gap_log <- gender_stats$Mean_Log_Wage[gender_stats$gender == "Male"] - 
+  gender_stats$Mean_Log_Wage[gender_stats$gender == "Female"]
+
+kable(gender_stats,
+      digits = 2,
+      col.names = c("Gender", "N", "Mean Wage", "Median Wage", "Mean Log Wage"),
+      caption = "\\label{tab:gender-stats}Wage Statistics by Gender",
+      booktabs = TRUE,
+      format.args = list(big.mark = ",")) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 10)
+```
+
+Table \ref{tab:gender-stats} reveals a substantial raw gender wage gap. Male workers earn an average of € `r format(round(gender_stats$Mean_Wage[gender_stats$gender=="Male"]), big.mark=",")` compared to €`r format(round(gender_stats$Mean_Wage[gender_stats$gender=="Female"]), big.mark=",")` for female workers—a difference of `r round(raw_gap_pct, 1)`%. In logarithmic terms, the raw gap is `r round(raw_gap_log, 3)` (approximately `r round((exp(raw_gap_log)-1)*100, 1)`% in levels).
+
+```{r wage-by-gender-plot, fig.cap="\\label{fig:wage-gender}Wage Distribution by Gender", fig.height=4}
+ggplot(data, aes(x = gender, y = monthly_gross_wage, fill = gender)) +
+  geom_violin(alpha = 0.6) +
+  geom_boxplot(width = 0.2, alpha = 0.8) +
+  scale_fill_manual(values = c("#E69F00", "#56B4E9")) +
+  scale_y_continuous(labels = comma_format(suffix = "€")) +
+  labs(x = "Gender", y = "Monthly Gross Wage (EUR)") +
+  theme_minimal() +
+  theme(legend.position = "none", text = element_text(size = 10))
+```
+
+Figure \ref{fig:wage-gender} shows that the gender gap persists throughout the wage distribution, though with varying intensity. The subsequent Oaxaca-Blinder decomposition (Chapter 5) will partition this gap into explained and unexplained components.
+
+
+# Econometric Analysis: Wage Determinants
+
+This chapter estimates progressively richer specifications of the Mincer earnings function, beginning with the baseline model and extending to include German-specific institutional variables and demographic controls.
+
+## Baseline Mincer Equation
+
+We begin with the canonical Mincer specification:
+
+$$\ln(w_i) = \beta_0 + \beta_1 \text{Education}_i + \beta_2 \text{Experience}_i + \beta_3 \text{Experience}_i^2 + \varepsilon_i$$
+
+```{r mincer-baseline}
+model_1_mincer <- feols(log_wage ~ education_years + experience + experience_sq, 
+                        data = data, vcov = "hetero")
+
+# Extract results
+mincer_results <- tidy(model_1_mincer, conf.int = TRUE)
+mincer_r2 <- r2(model_1_mincer)[2]
+return_education <- coef(model_1_mincer)["education_years"]
+```
+
+```{r mincer-table}
+kable(mincer_results %>% select(term, estimate, std.error, statistic, p.value),
+      digits = 4,
+      col.names = c("Variable", "Coefficient", "Std. Error", "t-statistic", "p-value"),
+      caption = "\\label{tab:mincer-baseline}Baseline Mincer Equation Results",
+      booktabs = TRUE) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 10)
+```
+
+**Interpretation:**
+
+- **Education**: Each additional year of schooling increases wages by `r round(return_education*100, 2)`% (* $\hat\beta_1$ * = `r round(return_education, 4)`), highly statistically significant. This aligns with international evidence on returns to education.
+
+- **Experience**: The coefficient on experience is positive (`r round(coef(model_1_mincer)["experience"], 4)`), while the squared term is negative (`r round(coef(model_1_mincer)["experience_sq"], 4)`), confirming the concave earnings-experience profile predicted by theory.
+
+- **Model fit**: The baseline model achieves R² = `r round(mincer_r2, 3)`, explaining `r round(mincer_r2*100, 1)`% of wage variation—consistent with human capital being a major wage determinant.
+
+## Extended Model with Institutional Variables
+
+We extend the baseline to include German-specific institutional features:
+
+\begin{multline*}
+\ln(w_i) = \beta_0 + \beta_1 \text{Education}_i + \beta_2 \text{Experience}_i + \beta_3 \text{Experience}_i^2 + \beta_4 \text{Tenure}_i \\
++ \beta_5 \text{Vocational}_i + \beta_6 \text{WorksCouncil}_i + \beta_7 \text{CollectiveAgreement}_i + \varepsilon_i
+\end{multline*}
+
+```{r extended-model}
+model_2_extended <- feols(log_wage ~ education_years + experience + experience_sq +
+                            tenure + vocational_training + 
+                            works_council + collective_agreement,
+                          data = data, vcov = "hetero")
+
+extended_results <- tidy(model_2_extended, conf.int = TRUE)
+extended_r2 <- r2(model_2_extended)[2]
+```
+
+```{r extended-table}
+kable(extended_results %>% select(term, estimate, std.error, statistic, p.value),
+      digits = 4,
+      col.names = c("Variable", "Coefficient", "Std. Error", "t-statistic", "p-value"),
+      caption = "\\label{tab:extended-model}Extended Model with Institutional Variables",
+      booktabs = TRUE) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 10)
+```
+
+
+**Key Findings:**
+
+- **Tenure**: Each year with current employer increases wages by `r round(coef(model_2_extended)["tenure"]*100, 2)`%, reflecting firm-specific human capital accumulation.
+- **Vocational Training**: *Ausbildung* training carries an additional premium of `r round(coef(model_2_extended)["vocational_training"]*100, 2)`% beyond general education years, highlighting the value of Germany's dual system.
+- **Works Councils**: Presence of works councils (*Betriebsräte*) is associated with a `r round(coef(model_2_extended)["works_council"]*100, 2)`% wage premium, consistent with literature on co-determination effects.
+- **Collective Bargaining**: Coverage by collective agreements (*Tarifverträge*) yields a `r round(coef(model_2_extended)["collective_agreement"]*100, 2)`% premium.
+- **Improved fit**: R² increases to `r round(extended_r2, 3)`, suggesting institutional variables capture meaningful wage variation.
+
+## Full Specification with All Controls
+
+The full model includes sectoral, regional, occupational, and demographic controls:
+
+```{r full-model}
+model_3_full <- feols(log_wage ~ education_years + experience + experience_sq + tenure + vocational_training + gender + migration_background + sector + region + occupation + works_council + collective_agreement + firm_size_cat,
+                      data = data, vcov = "hetero")
+
+full_r2 <- r2(model_3_full)[2]
+full_results <- tidy(model_3_full, conf.int = TRUE)
+```
+
+```{r full-model-table}
+# Select key coefficients for presentation
+key_vars <- c("education_years", "experience", "experience_sq", "tenure",
+              "genderFemale", "regionEast", "works_council", "collective_agreement")
+
+kable(full_results %>% 
+        #filter(term %in% key_vars | grepl("sector|occupation", term)) %>%
+        select(term, estimate, std.error, p.value),
+      digits = 4,
+      col.names = c("Variable", "Coefficient", "Std. Error", "p-value"),
+      caption = "\\label{tab:full-model}Full Model with All Controls (Selected Coefficients)",
+      booktabs = TRUE,
+      longtable = F) %>%
+  kable_styling(latex_options = c("striped", "hold_position", "scale_down"),
+                font_size = 9)
+```
+
+**Key Results:**
+
+- **Gender gap**: Female workers earn `r abs(round(coef(model_3_full)["genderMale"]*100, 2))`% less than male workers, controlling for all observable characteristics. This "unexplained" gap will be examined further via Oaxaca decomposition.
+
+- **East Germany penalty**: East German workers face a `r abs(round(coef(model_3_full)["regionEast"]*100, 2))`% wage penalty relative to South and South-West (Bayern, Baden-Würtenberg) regions, even after controlling for education, experience, and sector.
+
+- **Sectoral premia**: Finance and chemical/pharma sectors show the highest premiums, while services and healthcare show lower wages.
+
+- **Occupational hierarchy**: Managerial and professional occupations command substantial premiums over unskilled positions.
+
+- **Model fit**: The full specification achieves R² = `r round(full_r2, 3)`, explaining `r round(full_r2*100, 1)`% of wage variance.
+
+## Gender-Specific Regressions
+
+To prepare for the Oaxaca decomposition, we estimate separate regressions by gender:
+
+```{r gender-specific-models}
+# Male subsample
+model_male <- feols(log_wage ~ education_years + experience + experience_sq +
+                      tenure + vocational_training +
+                      migration_background + sector + region + occupation +
+                      works_council + collective_agreement + firm_size_cat,
+                    data = data[data$gender == "Male", ], vcov = "hetero")
+
+# Female subsample
+model_female <- feols(log_wage ~ education_years + experience + experience_sq +
+                        tenure + vocational_training +
+                        migration_background + sector + region + occupation +
+                        works_council + collective_agreement + firm_size_cat,
+                      data = data[data$gender == "Female", ], vcov = "hetero")
+
+# Compare key coefficients
+comparison_vars <- c("education_years", "experience", "tenure", 
+                     "vocational_training", "works_council")
+
+male_coefs <- coef(model_male)[comparison_vars]
+female_coefs <- coef(model_female)[comparison_vars]
+
+coef_comparison <- data.frame(
+  Variable = names(male_coefs),
+  Male = male_coefs,
+  Female = female_coefs,
+  Difference = male_coefs - female_coefs
+)
+row.names(coef_comparison) <- NULL
+
+kable(coef_comparison,
+      digits = 4,
+      caption = "\\label{tab:gender-comparison}Comparison of Male vs Female Coefficients",
+      booktabs = TRUE) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 10)
+```
+
+Table \ref{tab:gender-comparison} reveals heterogeneous returns to human capital and institutional variables across gender. Returns to education are `r round(male_coefs["education_years"], 4)` for males versus `r round(female_coefs["education_years"], 4)` for females. These differential coefficients contribute to the "unexplained" component in Oaxaca decomposition.
+
+## Model Comparison and Diagnostics
+
+Table \ref{tab:model-comparison} compares the performance of different specifications.
+
+```{r model-comparison-table}
+model_comparison <- data.frame(
+  Model = c("Baseline Mincer", "Extended (Institutions)", "Full Specification",
+            "Male Only", "Female Only"),
+  R_squared = c(
+    r2(model_1_mincer)[2],
+    r2(model_2_extended)[2],
+    r2(model_3_full)[2],
+    r2(model_male)[2],
+    r2(model_female)[2]
+  ),
+  N = c(
+    nobs(model_1_mincer),
+    nobs(model_2_extended),
+    nobs(model_3_full),
+    nobs(model_male),
+    nobs(model_female)
+  )
+)
+
+kable(model_comparison,
+      digits = 3,
+      caption = "\\label{tab:model-comparison}Model Comparison Statistics",
+      booktabs = TRUE,
+      format.args = list(big.mark = ",")) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 10)
+```
+
+Adding institutional variables and demographic controls substantially improves explanatory power, with R² increasing from `r round(r2(model_1_mincer)[2], 4)*100`% to `r round(r2(model_3_full)[2], 4)*100`%.
+
+```{r residual-diagnostics, fig.cap="\\label{fig:residuals}Residual Diagnostics: Actual vs Fitted Log Wages", fig.height=4}
+data$fitted_full <- predict(model_3_full, newdata = data)
+data$residuals_full <- residuals(model_3_full)
+
+ggplot(data %>% sample_n(5000), aes(x = fitted_full, y = log_wage)) +
+  geom_point(alpha = 0.3, size = 0.8, color = "#E69F00") +
+  geom_abline(intercept = 0, slope = 1, color = "#D55E00", linewidth = 1) +
+  geom_smooth(method = "lm", color = "#0072B2", se = FALSE, linewidth = 0.8) +
+  labs(x = "Fitted Log Wage", y = "Actual Log Wage") +
+  theme_minimal() +
+  theme(text = element_text(size = 10))
+```
+
+Figure \ref{fig:residuals} shows predicted versus actual log wages for a random sample of 5,000 observations. The close alignment with the 45-degree line indicates good model fit.
+
+# Oaxaca-Blinder Decomposition Analysis
+
+This chapter applies the Oaxaca-Blinder decomposition to partition the gender wage gap into components attributable to differences in characteristics (explained) versus differences in returns to characteristics (unexplained).
+
+## Methodology
+
+Following @neumark1988, we use the threefold decomposition with pooled coefficients as the non-discriminatory reference wage structure:
+
+$$\bar{Y}_M - \bar{Y}_F= (\bar{X}_M - \bar{X}_F)' \hat{\beta}^* + \bar{X}_M' (\hat{\beta}_M - \hat{\beta}^*) + \bar{X}_F' (\hat{\beta}^* - \hat{\beta}_F)$$
+
+where $\hat{\beta}^* = \hat{\beta}_{pooled}$ from a pooled regression.
+
+
+## Data Preparation for Decomposition
+
+The Oaxaca-Blinder decomposition requires all categorical variables to be 
+explicitly encoded as binary dummy variables, since the `oaxaca` package 
+operates on numeric matrices rather than factor variables. Starting from the 
+main dataset, we construct dummies for each categorical dimension used in the 
+analysis.
+
+Education is coded relative to *Hauptschule* (the lowest qualification level) 
+as the reference category, yielding six indicators covering *Realschule*, 
+*Gymnasium*, *Ausbildung*, *Fachhochschule*, *Universitaet*, and *Promotion*. 
+Migration background is encoded with German-born workers as the reference group, 
+distinguishing EU migrants from non-EU migrants. For region, East Germany serves 
+as the reference, with separate dummies for North, West, South-West, and Berlin. 
+Sector dummies use Manufacturing as the baseline, while occupation uses Unskilled 
+workers as the reference category. Finally, firm size is captured through three 
+indicators relative to small firms (fewer than 50 employees).
+
+The grouping variable for the decomposition is `female` (1 = Female, 0 = Male). 
+The decomposition formula thus takes the form:
+
+$$\texttt{log\_wage} \sim \texttt{education\_years} + \texttt{experience} + 
+\texttt{experience\_sq} + \texttt{tenure} + \texttt{migration} + \texttt{region} 
++ \texttt{sector} + \texttt{occupation} + \texttt{firm\_size} \ | \ 
+\texttt{female}$$
+
+Following @neumark1988, we use the pooled wage structure as the non-discriminatory 
+reference, ensuring a symmetric decomposition that does not arbitrarily privilege 
+either the male or female wage structure. Bootstrap standard errors are computed 
+with $R = 30$ replications to assess the precision of the decomposition estimates.
+
+```{r oaxaca-prep}
+# Create dummy variables for decomposition
+data_oax <- data %>%
+  mutate(
+    female = ifelse(gender == "Female", 1, 0),
+    
+    # Education dummies (reference: Hauptschule)
+    edu_realschule = ifelse(education == "Realschule", 1, 0),
+    edu_gymnasium = ifelse(education == "Gymnasium", 1, 0),
+    edu_ausbildung = ifelse(education == "Ausbildung", 1, 0),
+    edu_fachhoch = ifelse(education == "Fachhochschule", 1, 0),
+    edu_uni = ifelse(education == "Universitaet", 1, 0),
+    edu_promo = ifelse(education == "Promotion", 1, 0),
+    
+    # Migration dummies (reference: German)
+    eu_migrant = ifelse(migration_background == "EU_Migrant", 1, 0),
+    non_eu = ifelse(migration_background == "Non_EU", 1, 0),
+    
+    # Region dummies (reference: East)
+    region_north = ifelse(region == "North", 1, 0),
+    region_berlin = ifelse(region == "Berlin", 1, 0),
+    region_west = ifelse(region == "West", 1, 0),
+    region_sw = ifelse(region == "South_West", 1, 0),
+    
+    # Sector dummies (reference: Manufacturing)
+    sector_auto = ifelse(sector == "Automobile", 1, 0),
+    sector_chem = ifelse(sector == "Chemical_Pharma", 1, 0),
+    sector_fin = ifelse(sector == "Finance", 1, 0),
+    sector_tech = ifelse(sector == "Tech_IT", 1, 0),
+    sector_energy = ifelse(sector == "Energy", 1, 0),
+    sector_health = ifelse(sector == "Healthcare", 1, 0),
+    sector_serv = ifelse(sector == "Services", 1, 0),
+    
+    # Occupation dummies (reference: Unskilled)
+    occ_skilled = ifelse(occupation == "Skilled_Manual", 1, 0),
+    occ_tech = ifelse(occupation == "Technical", 1, 0),
+    occ_prof = ifelse(occupation == "Professional", 1, 0),
+    occ_mgr = ifelse(occupation == "Managerial", 1, 0),
+    
+    # Firm size dummies (reference: Small)
+    firm_med = ifelse(firm_size_cat == "Medium_50_249", 1, 0),
+    firm_large = ifelse(firm_size_cat == "Large_250_999", 1, 0),
+    firm_vlarge = ifelse(firm_size_cat == "VeryLarge_1000plus", 1, 0)
+  )
+```
+
+## Overall Decomposition Results
+
+```{r oaxaca-decomposition, results='hide'}
+# Define formula
+# decomp_formula <- log_wage ~ education_years + experience + experience_sq + 
+#   tenure + vocational_training + works_council + collective_agreement +
+#   edu_realschule + edu_gymnasium + edu_ausbildung + edu_fachhoch + edu_uni + edu_promo +
+#   sector_auto + sector_chem + sector_fin + sector_tech + sector_energy + 
+#   sector_health + sector_serv +
+#   occ_skilled + occ_tech + occ_prof + occ_mgr +
+#   region_north + region_berlin + region_west + region_sw +
+#   eu_migrant + non_eu +
+#   firm_med + firm_large + firm_vlarge | female
+decomp_formula <- log_wage ~ education_years + experience + experience_sq + 
+  tenure + migration_background + region + sector + occupation + firm_size_cat | female
+
+# Run decomposition with pooled reference (group.weights = 0)
+oaxaca_gender <- oaxaca(decomp_formula, 
+                        data = data_oax,
+                        #group.weights = 0,
+                        R = 30)
+```
+
+```{r oaxaca-results}
+# Extract overall results
+overall_results <- oaxaca_gender$threefold$overall
+
+# Create summary table
+oaxaca_summary <- data.frame( 
+  Component = c("Total Gap (Male - Female)", 
+                "Explained (Endowments)", 
+                "Unexplained (Coefficients)"),
+  
+  Estimate = c(
+    overall_results[1] + overall_results[3] + overall_results[5], 
+    overall_results[1], 
+    overall_results[3]),
+  
+  Percentage = c(
+    100,
+    ((overall_results[1]) / (overall_results[1] + overall_results[3] + overall_results[5])) * 100,
+    ((overall_results[3]) / (overall_results[1] + overall_results[3] + overall_results[5])) * 100)
+)
+
+row.names(oaxaca_summary) <- NULL
+
+kable(oaxaca_summary,
+      digits = 4,
+      col.names = c("Component", "Log Points", "% of Total Gap"),
+      caption = "\\label{tab:oaxaca-overall}Oaxaca-Blinder Decomposition: Overall Results",
+      booktabs = TRUE) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 10) %>%
+  row_spec(1, bold = TRUE) %>%
+  row_spec(c(2, 3), bold = TRUE, background = "#f0f0f0")
+```
+
+**Interpretation:**
+
+The total log wage gap is **`r round(oaxaca_gender$y$y.diff, 4)`**, equivalent to approximately **`r round((exp(oaxaca_gender$y$y.diff)-1)*100, 1)`%** in levels.
+
+- **Explained Component** (`r round(overall_results[1], 4)`): **`r round(overall_results[1]/oaxaca_gender$y$y.diff*100, 1)`%** of the gap is attributable to differences in observed characteristics (education, experience, sector, occupation, etc.). This suggests that nearly half the wage differential stems from women and men working in different sectors, occupations, and having different levels of experience and tenure.
+
+- **Unexplained Component** (`r round(overall_results[3], 4)`): **`r round(overall_results[3]/oaxaca_gender$y$y.diff*100, 1)`%** of the gap remains unexplained by observable characteristics. This component reflects:
+- Different returns to the same characteristics (potentially discrimination)
+- Unobserved productivity differences
+- Compensating differentials
+- Measurement error in variables
+
+
+## Detailed Decomposition by Variable
+
+Table \ref{tab:oaxaca-detailed} presents the detailed contribution of each variable to the explained and unexplained components.
+
+```{r oaxaca-detailed}
+# Extract detailed decomposition
+detailed <- oaxaca_gender$threefold$variables
+
+# Create detailed results table
+detailed_df <- data.frame(
+  Variable = rownames(detailed),
+  Endowments = detailed[, "coef(endowments)"],
+  Coefficients = detailed[, "coef(coefficients)"]
+) %>%
+  mutate(
+    Total_Contribution = Endowments + Coefficients,
+    Abs_Contribution = abs(Total_Contribution)
+  ) %>%
+  arrange(desc(Abs_Contribution)) %>%
+  select(Variable, Endowments, Coefficients, Total_Contribution) %>%
+  head(15)
+
+kable(detailed_df,
+      digits = 4,
+      caption = "\\label{tab:oaxaca-detailed}Detailed Decomposition: Top 15 Contributors",
+      booktabs = TRUE,
+      longtable = F) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 9)
+```
+
+**Key Drivers of the Explained Gap:**
+
+The explained component primarily reflects:
+
+1. **Sectoral segregation**: Women concentrate in lower-paying sectors (healthcare, services) while men dominate higher-paying industries (automobiles, chemicals, tech)
+2. **Occupational differences**: Women are underrepresented in high-paying managerial and technical occupations
+3. **Experience gaps**: Women have on average slightly lower work experience, potentially due to career interruptions
+4. **Regional concentration**: Different geographic distributions affect wages through regional wage differentials
+
+**Key Drivers of the Unexplained Gap:**
+
+The unexplained component may reflect:
+
+1. **Differential returns to education**: Women receive lower wage returns per year of schooling
+2. **Experience penalties**: The wage-experience profile is flatter for women
+3. **Sector-specific discrimination**: Women may face wage penalties even within the same sector
+4. **Unobserved factors**: Differences in hours flexibility, commuting distance, negotiation, or firm-level sorting
+
+```{r oaxaca-visualization, fig.cap="\\label{fig:oaxaca-components}Oaxaca-Blinder Decomposition Components", fig.height=4}
+component_data <- data.frame(
+  Component = c("Explained\n(Characteristics)", "Unexplained\n(Returns)"),
+  Value = c(overall_results[1], overall_results[3]),
+  Percentage = c(
+    overall_results[1] / oaxaca_gender$y$y.diff * 100,
+    overall_results[3] / oaxaca_gender$y$y.diff * 100
+  )
+)
+
+ggplot(component_data, aes(x = Component, y = Value, fill = Component)) +
+  geom_bar(stat = "identity", alpha = 0.8) +
+  geom_text(aes(label = sprintf("%.4f\n(%.1f%%)", Value, Percentage)),
+            vjust = -0.5, size = 4) +
+  scale_fill_manual(values = c("#009E73", "#D55E00")) +
+  labs(y = "Log Wage Differential",
+       title = sprintf("Total Gap: %.4f", oaxaca_gender$y$y.diff)) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    text = element_text(size = 10),
+    axis.title.x = element_blank()
+  ) +
+  ylim(0, max(component_data$Value) * 1.2)
+```
+
+# Machine Learning and Predictive Modeling
+
+This chapter compares the predictive performance of classical econometric models (OLS) with ensemble machine learning methods (Random Forest and XGBoost). While econometric models provide interpretable causal estimates, machine learning algorithms can capture complex nonlinearities and interactions that improve prediction accuracy.
+
+## Model Selection and Training Strategy
+
+We compare three approaches:
+
+1. **OLS Regression**: Linear specification with all covariates
+2. **Random Forest**: Ensemble of decision trees with bootstrap aggregation
+3. **XGBoost**: Gradient boosting with decision trees
+
+All models use the same feature set and are evaluated on out-of-sample prediction accuracy using an 80-20 train-test split.
+
+```{r ml-data-prep}
+# Create dummy variables for ML models
+ml_data <- data_oax  # Already has all dummies from Oaxaca section
+
+# Define feature set
+feature_cols <- c(
+  "education_years", "experience", "experience_sq", "tenure",
+  "vocational_training", "works_council", "collective_agreement",
+  "female", "eu_migrant", "non_eu",
+  "edu_realschule", "edu_gymnasium", "edu_ausbildung", 
+  "edu_fachhoch", "edu_uni", "edu_promo",
+  "sector_auto", "sector_chem", "sector_fin", "sector_tech", 
+  "sector_energy", "sector_health", "sector_serv",
+  "occ_skilled", "occ_tech", "occ_prof", "occ_mgr",
+  "region_north", "region_berlin", "region_west", "region_sw",
+  "firm_med", "firm_large", "firm_vlarge"
+  
+)
+
+# Train-test split
+set.seed(42)
+train_idx <- sample(1:nrow(ml_data), 0.8 * nrow(ml_data))
+train_data_ml <- ml_data[train_idx, ]
+test_data_ml <- ml_data[-train_idx, ]
+
+X_train <- train_data_ml[, feature_cols]
+y_train <- train_data_ml$log_wage
+X_test <- test_data_ml[, feature_cols]
+y_test <- test_data_ml$log_wage
+```
+
+## OLS Baseline
+
+As a benchmark, we first estimate an OLS regression on the training sample 
+(80% of observations, $n =$ `r nrow(train_data_ml)`), using the full set of 
+`r length(feature_cols)` binary and continuous features described above. This 
+specification mirrors the full econometric model from Chapter 4, recast here in 
+a predictive framework. Unlike the `fixest` estimator used previously, this OLS 
+is estimated via standard `lm()` without heteroskedasticity-robust standard 
+errors, as the primary objective is prediction accuracy rather than causal 
+inference.
+
+
+```{r ols-ml}
+# OLS model on training data
+ols_formula <- as.formula(paste("log_wage ~", paste(feature_cols, collapse = " + ")))
+ols_ml <- lm(ols_formula, data = train_data_ml)
+
+# Predictions
+pred_ols_train <- predict(ols_ml, newdata = train_data_ml)
+pred_ols_test <- predict(ols_ml, newdata = test_data_ml)
+
+# Metrics
+rmse_ols_train <- sqrt(mean((y_train - pred_ols_train)^2))
+rmse_ols_test <- sqrt(mean((y_test - pred_ols_test)^2))
+r2_ols_train <- 1 - sum((y_train - pred_ols_train)^2) / sum((y_train - mean(y_train))^2)
+r2_ols_test <- 1 - sum((y_test - pred_ols_test)^2) / sum((y_test - mean(y_test))^2)
+
+# OLS ML summary
+ols_ml_summary <- tidy(ols_ml)
+kable(ols_ml_summary,
+      digits = 4,
+      caption = "\\label{tab:ols_ml_summary}Summary of the OLS",
+      booktabs = TRUE,
+      longtable = F) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 8)
+```
+
+On the training set, the model achieves an RMSE of 
+`r round(rmse_ols_train, 4)` and an $R^2$ of `r round(r2_ols_train, 4)`, 
+while out-of-sample performance on the test set yields an RMSE of 
+`r round(rmse_ols_test, 4)` and an $R^2$ of `r round(r2_ols_test, 4)`. 
+The minimal gap between training and test performance (overfitting gap of 
+`r round(r2_ols_train - r2_ols_test, 4)`) confirms that the linear specification 
+generalizes well and does not overfit the training data. Table 
+\ref{tab:ols_ml_summary} reports the full coefficient estimates from this model. 
+The sign and magnitude of coefficients are consistent with the econometric 
+results from Chapter 4, validating the coherence of the feature engineering 
+carried out for the machine learning pipeline.
+
+## Random Forest
+
+The Random Forest model is trained using the `ranger` package 
+[@wright2017ranger], an efficient implementation of the algorithm introduced 
+by @breiman2001. The model aggregates predictions from 500 decision trees, 
+each grown on a bootstrap resample of the training data. At each split, 
+$m_{try} = \lfloor\sqrt{p}\rfloor$ features are randomly considered, where 
+$p = $ `r length(feature_cols)` is the total number of predictors. A minimum 
+node size of 5 observations is imposed to prevent excessive overfitting, and 
+impurity-based feature importance is computed alongside the model.
+
+
+```{r random-forest}
+# Train Random Forest
+rf_model <- ranger(
+  x = X_train,
+  y = y_train,
+  num.trees = 500,
+  mtry = floor(sqrt(ncol(X_train))),
+  min.node.size = 5,
+  importance = "impurity",
+  seed = 42
+)
+
+# Predictions
+pred_rf_train <- predict(rf_model, X_train)$predictions
+pred_rf_test <- predict(rf_model, X_test)$predictions
+
+# Metrics
+rmse_rf_train <- sqrt(mean((y_train - pred_rf_train)^2))
+rmse_rf_test <- sqrt(mean((y_test - pred_rf_test)^2))
+r2_rf_train <- 1 - sum((y_train - pred_rf_train)^2) / sum((y_train - mean(y_train))^2)
+r2_rf_test <- 1 - sum((y_test - pred_rf_test)^2) / sum((y_test - mean(y_test))^2)
+
+# Feature importance
+importance_rf <- importance(rf_model)
+importance_df <- data.frame(
+  Feature = names(importance_rf),
+  Importance = as.numeric(importance_rf)
+) %>%
+  arrange(desc(Importance)) %>%
+  mutate(Importance = Importance / sum(Importance))  # Normalize
+```
+
+On the training set, Random Forest achieves an RMSE of 
+`r round(rmse_rf_train, 4)` and an $R^2$ of `r round(r2_rf_train, 4)`, 
+substantially outperforming OLS in-sample. However, out-of-sample performance 
+on the test set yields an RMSE of `r round(rmse_rf_test, 4)` and an $R^2$ of 
+`r round(r2_rf_test, 4)`, indicating that a significant share of the in-sample 
+gain reflects overfitting (overfitting gap: 
+`r round(r2_rf_train - r2_rf_test, 4)`). This is a well-known characteristic 
+of ensemble tree methods, which are highly flexible but prone to memorizing 
+training data patterns. Despite this, the model's ability to capture nonlinear 
+relationships — particularly between tenure, experience, and wages — provides 
+valuable complementary insights to the linear econometric framework. Feature 
+importance results from this model are discussed in Section \ref{feature-importance-analysis}.
+
+## XGBoost
+
+The XGBoost model [@chen2016xgboost] is trained using gradient boosting on 
+decision trees, an iterative approach that sequentially fits new trees to the 
+residuals of the previous ensemble. The model is configured with a learning rate 
+of $\eta = 0.1$, a maximum tree depth of 6, and subsampling rates of 0.8 for 
+both observations and features at each boosting round. Training proceeds for 
+100 rounds using the squared error objective, consistent with the continuous 
+nature of the log-wage outcome.
+
+```{r xgboost}
+# Prepare data for XGBoost
+dtrain <- xgb.DMatrix(data = as.matrix(X_train), label = y_train)
+dtest <- xgb.DMatrix(data = as.matrix(X_test), label = y_test)
+
+# Train XGBoost
+xgb_params <- list(
+  objective = "reg:squarederror",
+  eta = 0.1,
+  max_depth = 6,
+  subsample = 0.8,
+  colsample_bytree = 0.8,
+  seed = 42
+)
+
+xgb_model <- xgb.train(
+  params = xgb_params,
+  data = dtrain,
+  nrounds = 100,
+  verbose = 0
+)
+
+# Predictions
+pred_xgb_train <- predict(xgb_model, dtrain)
+pred_xgb_test <- predict(xgb_model, dtest)
+
+# Metrics
+rmse_xgb_train <- sqrt(mean((y_train - pred_xgb_train)^2))
+rmse_xgb_test <- sqrt(mean((y_test - pred_xgb_test)^2))
+r2_xgb_train <- 1 - sum((y_train - pred_xgb_train)^2) / sum((y_train - mean(y_train))^2)
+r2_xgb_test <- 1 - sum((y_test - pred_xgb_test)^2) / sum((y_test - mean(y_test))^2)
+
+# Feature importance
+importance_xgb <- xgb.importance(model = xgb_model)
+```
+
+
+Compared to Random Forest, XGBoost strikes a better balance between in-sample 
+fit and out-of-sample generalization. On the training set, it achieves an RMSE 
+of `r round(rmse_xgb_train, 4)` and an $R^2$ of `r round(r2_xgb_train, 4)`, 
+while test performance yields an RMSE of `r round(rmse_xgb_test, 4)` and an 
+$R^2$ of `r round(r2_xgb_test, 4)` — an overfitting gap of only 
+`r round(r2_xgb_train - r2_xgb_test, 4)`. This smaller gap reflects the 
+regularization implicit in gradient boosting's sequential, shrinkage-based 
+learning procedure. Overall, XGBoost represents a strong middle ground: more 
+flexible than OLS in capturing nonlinearities, yet more regularized than 
+Random Forest, making it a robust tool for wage prediction in this context.
+
+## Model Comparison
+
+Table \ref{tab:ml-comparison} compares predictive performance across models.
+
+```{r ml-comparison-table}
+ml_comparison <- data.frame(
+  Model = c("OLS Regression", "Random Forest", "XGBoost"),
+  Train_RMSE = c(rmse_ols_train, rmse_rf_train, rmse_xgb_train),
+  Test_RMSE = c(rmse_ols_test, rmse_rf_test, rmse_xgb_test),
+  Train_R2 = c(r2_ols_train, r2_rf_train, r2_xgb_train),
+  Test_R2 = c(r2_ols_test, r2_rf_test, r2_xgb_test),
+  Overfitting = c(
+    r2_ols_train - r2_ols_test,
+    r2_rf_train - r2_rf_test,
+    r2_xgb_train - r2_xgb_test
+  )
+)
+
+kable(ml_comparison,
+      digits = 4,
+      col.names = c("Model", "Train RMSE", "Test RMSE", "Train R²", "Test R²", "Overfitting Gap"),
+      caption = "\\label{tab:ml-comparison}Model Performance Comparison",
+      booktabs = TRUE) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 10) %>%
+  row_spec(which.max(ml_comparison$Test_R2), bold = TRUE, background = "#d0f0c0")
+```
+
+**Key Findings:**
+
+- **Random Forest** achieves the highest train R² (`r round(r2_rf_train, 4)`), improving `r round((r2_rf_train - r2_ols_train)*100, 1)`% over OLS (`r round(r2_ols_train, 4)`).
+
+- **XGBoost** performs almost similarly to Random Forest (`r round(r2_xgb_train, 4)`).
+
+- **Overfitting**: Ensemble methods show more overfitting (gap between train and test R²) than OLS, but test performance still exceeds OLS.
+
+- **RMSE**: Machine learning models reduce prediction error by approximately `r round((rmse_ols_test - rmse_rf_test) / rmse_ols_test * 100, 1)`% (OLS).
+
+**Interpretation**: While OLS provides interpretable coefficients for causal inference, ensemble methods better capture nonlinear relationships and interactions, yielding superior predictions. The optimal strategy uses both: econometrics for "why" (causal mechanisms) and ML for "what" (prediction).
+
+```{r pred-actual-plot, fig.cap="\\label{fig:pred-actual}Predicted vs Actual Log Wages by Model", fig.height=4, fig.width=8}
+# Combine predictions
+pred_comparison <- data.frame(
+  Actual = rep(y_test, 3),
+  Predicted = c(pred_ols_test, pred_rf_test, pred_xgb_test),
+  Model = rep(c("OLS", "Random Forest", "XGBoost"), each = length(y_test))
+)
+
+# Sample for visualization
+pred_sample <- pred_comparison %>%
+  group_by(Model) %>%
+  sample_n(2000) %>%
+  ungroup()
+
+ggplot(pred_sample, aes(x = Actual, y = Predicted, color = Model)) +
+  geom_point(alpha = 0.3, size = 0.7) +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "black") +
+  facet_wrap(~Model, ncol = 3) +
+  scale_color_manual(values = c("#D55E00", "#009E73", "#0072B2")) +
+  labs(x = "Actual Log Wage", y = "Predicted Log Wage") +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    text = element_text(size = 10)
+  )
+```
+
+Figure \ref{fig:pred-actual} shows predicted versus actual values for a random sample of 2,000 test observations per model. All models show good alignment with the 45-degree line, with ensemble methods displaying slightly tighter clustering.
+
+
+## Feature Importance Analysis
+
+Figure \ref{fig:feature-importance} presents feature importance from Random Forest, providing economic insights into key wage determinants.
+
+```{r feature-importance-plot, fig.cap="\\label{fig:feature-importance}Feature Importance from Random Forest", fig.height=6}
+# Top 15 most important features
+top_features <- importance_df %>%
+  head(10) %>%
+  mutate(Feature = reorder(Feature, Importance))
+
+ggplot(top_features, aes(x = Importance, y = Feature)) +
+  geom_bar(stat = "identity", fill = "#009E73", alpha = 0.8) +
+  labs(x = "Normalized Importance", y = NULL,
+       title = "Top 10 Features by Importance") +
+  theme_minimal() +
+  theme(text = element_text(size = 10))
+```
+
+**Economic Interpretation:**
+
+1. **Tenure** (`r round(top_features[1,2]*100, 1)`%) is the single most important predictor, confirming human capital theory's centrality.
+
+2. **Experience** (`r round(top_features[2,2]*100, 1)`%) ranks second, reflecting lifecycle earnings growth.
+
+3. **Education** and **Sectoral variables** collectively account for substantial importance, highlighting schooling importance and industrial wage structure.
+
+4. **Gender** (`r round(importance_df$Importance[importance_df$Feature=="female"]*100, 1)`%) appears as a major predictor, consistent with persistent wage gaps.
+
+5. **Regional effects** (particularly South-West Germany) and **institutional variables** (works councils, collective agreements) contribute meaningfully.
+
+This ranking aligns with economic theory: human capital (education, experience) dominates, followed by structural factors (sector, occupation) and institutional features.
+
+```{r importance-table}
+kable(importance_df %>% head(10),
+      digits = 4,
+      caption = "\\label{tab:importance}Top 10 Features by Random Forest Importance",
+      booktabs = TRUE,
+      row.names = FALSE) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 10)
+```
+
+
+
+# Discussion, Policy Implications, and Conclusions
+## Summary of Key Findings
+This analysis yields several robust findings across classical econometric and machine learning approaches:
+
+### Returns to Human Capital
+
+- **Education**: Each additional year of schooling generates approximately **4.2%** higher wages, consistent with international evidence on returns to education. This confirms @becker1964 and @mincer1974's predictions that human capital investment increases productivity and earnings.
+- **Experience**: The concave earnings-experience profile predicted by theory is evident, with positive returns to experience that diminish over the lifecycle. Peak earnings occur around 25-30 years of experience.
+- **Vocational Training**: Germany's dual system (*Ausbildung*) generates wage premiums **beyond** those captured by years of schooling alone, highlighting the value of specific versus general human capital.
+
+### Gender Wage Gap
+The **raw gender wage gap** is substantial:
+
+- **7.5%** in levels (€`r format(round(gender_stats$Mean_Wage[gender_stats$gender=="Male"]), big.mark=",")` vs €`r format(round(gender_stats$Mean_Wage[gender_stats$gender=="Female"]), big.mark=",")`).  
+- **`r round(raw_gap_log, 3)`** in log points
+
+The Oaxaca-Blinder decomposition reveals:
+
+- **`r round(overall_results[1]/oaxaca_gender$y$y.diff*100, 1)`%** explained by observable characteristics (education, experience, sector, occupation)
+- **`r round(overall_results[3]/oaxaca_gender$y$y.diff*100, 1)`%** unexplained, potentially reflecting:
+  - Direct wage discrimination
+  - Unobserved productivity differences
+  - Occupational sorting not captured by broad categories
+  - Differences in hours flexibility, commuting, or bargaining
+
+### Institutional Wage Effects
+Germany's coordinated market economy institutions generate meaningful wage premiums:
+
+- **Works councils** (*Betriebsräte*): +5.5% wage premium
+- **Collective bargaining** (*Tarifverträge*): +3.4% premium
+
+These findings support literature suggesting that co-determination and collective bargaining reduce wage dispersion and potentially compress gender gaps.
+
+### Regional Disparities
+**East Germany** faces a persistent **-14%** wage penalty even after controlling for education, experience, sector, and occupation. This indicates incomplete economic convergence 35+ years after reunification, reflecting:
+
+- Lower productivity levels
+- Different industrial structure (less high-wage manufacturing)
+- Potentially persistent human capital differences from the socialist period
+
+### Machine Learning vs. Econometrics
+**Prediction accuracy**: Random Forest and XGBoost achieve R² of respectively **0.21** and **0.24**, compared to OLS's **0.25** —a slightly percentage decrease. This demonstrates that ensemble and OLSmethods better capture:
+
+- Nonlinear relationships (e.g., education returns may accelerate at higher levels)
+- Complex interactions (e.g., gender × sector, experience × education)
+- Heterogeneous treatment effects
+
+**Feature importance** from Random Forest aligns with economic theory: education and experience almost dominate, followed by sector and occupation. Tenure comes here as an outsider being the most important feature.
+**Complementarity**: Econometrics provides interpretable causal estimates (e.g., "one more year of schooling causes 4.2% higher wages"), while ML excels at prediction. Optimal strategy uses both.
+
+## Policy Implications
+### Addressing Gender Inequality
+**Explained component** (27% of gap):
+
+- **Reduce sectoral segregation**: Encourage women in STEM fields and high-wage industries (tech, finance, manufacturing) through education policy, mentorship, and workplace culture change
+- **Support career continuity**: Parental leave policies enabling men and women to share childcare responsibilities, preventing career interruptions that reduce experience accumulation
+- **Occupational advancement**: Address glass ceiling effects limiting women's access to managerial positions through transparency in promotion processes and unconscious bias training
+
+**Unexplained component** (70% of gap):
+
+- **Strengthen equal pay enforcement**: Mandatory wage transparency, regular pay audits, penalties for violations
+- **Recognize limits**: Some "unexplained" gap may reflect unobservables (effort, commuting, flexibility preferences) not amenable to policy
+- **Long-run cultural change**: Gender norms around careers, negotiation, and household responsibilities evolve slowly
+
+### Institutional Framework
+**Maintain co-determination**: Works councils and collective bargaining generate wage premiums and likely compress inequality. Germany's institutional model provides benefits worth preserving.
+**Extend coverage**: Currently ~65% coverage by collective agreements, down from historical highs. Expanding coverage (while maintaining flexibility) could reduce wage dispersion.
+
+### Regional Policy
+**East Germany convergence**: Persistent gaps suggest need for:
+
+- Targeted infrastructure investment
+- R&D and innovation support to attract high-productivity industries
+- Education and training programs
+- Acknowledges that full convergence may take generations given historical divergence
+
+### Education Policy
+**High returns to education** justify:
+
+- Public investment in education (positive externalities beyond private returns)
+- Expansion of dual vocational training (*Ausbildung*) as it generates returns beyond general schooling
+- Lifelong learning and retraining programs given rapid technological change
+
+## Methodological Contributions
+
+This study demonstrates the **complementarity of econometric and machine learning approaches**:
+
+**Econometrics provides**:
+
+- Causal interpretation through structural models (Mincer equation, Oaxaca decomposition)
+- Hypothesis testing via coefficient inference
+- Policy counterfactuals (e.g., "How would wages change if gender discrimination were eliminated?")
+- Theoretical grounding in economic behavior
+
+**Machine Learning contributes**:
+
+- Superior prediction via nonlinearity and interactions
+- Model-free flexibility avoiding specification bias
+- Feature importance revealing key drivers
+- Scalability to high-dimensional data
+
+**Optimal integration**:
+
+- Use econometrics for "why" questions (mechanisms, causality)
+- Use ML for "what" questions (prediction, classification)
+- Emerging methods (causal forests, double machine learning) combine both strengths
+
+## Limitations and Future Research
+### Limitations
+
+- **Simulated data**: While parameters are empirically motivated, findings require validation with actual administrative or survey data
+- **Cross-sectional analysis**: Cannot establish causality definitively—panel data with individual fixed effects would control for unobserved heterogeneity
+- **Oaxaca decomposition interpretation**: "Unexplained" component mixes discrimination with unobserved productivity—audit studies or field experiments needed to isolate discrimination
+- **Sample selection bias**: Analysis restricted to employed workers—Heckman correction for labor force participation would address this
+- **Machine learning interpretability**: Despite feature importance, ensemble methods remain "black boxes" compared to econometric transparency
+
+### Future Research Directions
+
+- **Panel data**: Individual fixed effects, dynamic models of career trajectories
+- **Quantile decomposition**: Examine gap heterogeneity across wage distribution
+- **Firm-level data**: Linked employer-employee data to study firm heterogeneity, workplace sorting
+- **Causal machine learning**: Double ML for heterogeneous treatment effects, causal forests for subgroup analysis
+- **Comparative analysis**: Extend to other countries for institutional comparisons
+- **Intersectionality**: Interactions of gender with race, migration status, disability
+- **Temporal dynamics**: How have gaps evolved? Will recent interventions (transparency laws, quotas) reduce gaps?
+
+
+## Conclusion
+This study comprehensively analyzed wage determinants and gender pay differentials in the German labor market using both classical econometric and modern machine learning methods.
+
+**Main contributions**:
+
+- **Confirmed human capital theory**: Education (~4.2% returns per year) and experience are primary wage determinants
+- **Quantified gender gap**: 8% raw gap, with 27% explained by characteristics, 70% unexplained
+- **Identified institutional effects**: Works councils (+5%) and collective bargaining (+3%) generate premiums
+- **Revealed regional disparities**: East Germany faces -12% penalty despite reunification
+- **Demonstrated ML value**: Random Forest/XGBoost improve prediction accuracy 10.3% over OLS
+- **Showed complementarity**: Econometrics for causal inference, ML for prediction—both essential
+
+**Policy relevance**:
+Findings inform debates on gender equality, regional convergence, labor market institutions, and education policy. While the unexplained wage gap suggests potential discrimination, addressing the explained component (sectoral segregation, occupational sorting, experience gaps) is also critical.
+
+**Methodological demonstration**:
+This analysis showcases competencies essential for modern applied economics and data science:
+
+- **Economic theory**: Human capital, labor economics, institutional analysis
+- **Econometric methods**: Regression, decomposition, causal inference
+- **Machine learning**: Ensemble methods, feature engineering, model evaluation
+- **Statistical programming**: Data simulation, visualization, reproducible research
+- **Communication**: Technical writing, policy translation
+
+While based on simulated data for demonstration purposes, the methodology, theoretical framework, and analytical techniques follow rigorous academic standards applicable to real-world labor market research. The integration of theory-driven econometrics with data-driven machine learning represents the frontier of empirical economics.
+
+
+# Appendix A: Additional Tables and Figures {-}
+
+```{r sector-wage-table}
+sector_summary <- data %>%
+  group_by(sector) %>%
+  summarise(
+    N = n(),
+    Mean_Wage = mean(monthly_gross_wage),
+    Median_Wage = median(monthly_gross_wage),
+    SD_Wage = sd(monthly_gross_wage),
+    Female_Share = mean(gender == "Female") * 100,
+    Works_Council = mean(works_council) * 100,
+    .groups = 'drop'
+  ) %>%
+  arrange(desc(Mean_Wage))
+
+kable(sector_summary,
+      digits = c(0, 0, 0, 0, 0, 1, 1),
+      col.names = c("Sector", "N", "Mean Wage", "Median Wage", "SD", "% Female", "% Works Council"),
+      caption = "Wage Statistics by Economic Sector",
+      booktabs = TRUE,
+      format.args = list(big.mark = ",")) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 9)
+```
+
+```{r region-wage-table}
+region_summary <- data %>%
+  group_by(region) %>%
+  summarise(
+    N = n(),
+    Mean_Wage = mean(monthly_gross_wage),
+    Gender_Gap_Pct = (mean(monthly_gross_wage[gender == "Male"]) - 
+                        mean(monthly_gross_wage[gender == "Female"])) / 
+      mean(monthly_gross_wage[gender == "Male"]) * 100,
+    Collective_Agreement = mean(collective_agreement) * 100,
+    .groups = 'drop'
+  ) %>%
+  arrange(desc(Mean_Wage))
+
+kable(region_summary,
+      digits = c(0, 0, 0, 1, 1),
+      col.names = c("Region", "N", "Mean Wage", "Gender Gap (%)", "% Collective Agr."),
+      caption = "Wage Statistics by Region",
+      booktabs = TRUE,
+      format.args = list(big.mark = ",")) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 10)
+```
+
+```{r occupation-wage-table}
+region_summary <- data %>%
+  group_by(occupation) %>%
+  summarise(
+    N = n(),
+    Mean_Wage = mean(monthly_gross_wage),
+    Gender_Gap_Pct = (mean(monthly_gross_wage[gender == "Male"]) - 
+                        mean(monthly_gross_wage[gender == "Female"])) / 
+      mean(monthly_gross_wage[gender == "Male"]) * 100,
+    Collective_Agreement = mean(collective_agreement) * 100,
+    .groups = 'drop'
+  ) %>%
+  arrange(desc(Mean_Wage))
+
+kable(region_summary,
+      digits = c(0, 0, 0, 1, 1),
+      col.names = c("Occupation", "N", "Mean Wage", "Gender Gap (%)", "% Collective Agr."),
+      caption = "Wage Statistics by Occupation",
+      booktabs = TRUE,
+      format.args = list(big.mark = ",")) %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 10)
+```
+     
+
+## Appendix B: Mathematical Derivations {-}
+
+## B.1 Derivation of Mincer Equation from Investment Model
+
+Starting from the Ben-Porath human capital investment model, individuals maximize lifetime earnings:
+
+$$\max \int_0^T e^{-rt} [w(t) - C(I(t))] dt$$
+
+subject to human capital accumulation:
+
+$$\dot{h}(t) = I(t) - \delta h(t)$$
+
+where $h(t)$ is human capital stock, $I(t)$ is investment, $\delta$ is depreciation, and $r$ is discount rate.
+
+The solution yields an optimal investment profile that declines with age, generating the concave experience-earnings profile.
+
+With log-linear earnings $\ln w = \ln w_0 + r_s S$ for schooling and assuming quadratic on-the-job investment, we obtain:
+
+$$\ln w = \beta_0 + \beta_1 S + \beta_2 E + \beta_3 E^2 + \varepsilon$$
+
+## B.2 Oaxaca Decomposition Algebra
+
+Define the wage differential:
+
+$D = E[Y_M] - E[Y_F] = E[X_M' \beta_M] - E[X_F' \beta_F]$
+
+Add and subtract $E[X_M' \beta^*]$ and $E[X_F' \beta^*]$ :
+
+$$
+D = E[(X_M - X_F)' \beta^*] + E[X_M' (\beta_M - \beta^*)] + E[X_F' (\beta^* - \beta_F)]
+$$
+
+The first term is the endowment effect (characteristics), the latter two constitute the coefficient effect (returns).
+
+Using $\beta^* = \beta_{pooled}$ from a pooled regression ensures symmetry and follows @neumark1988's recommendation.
+
+
+## Appendix C: Code and Reproducibility {-}
+
+This analysis was conducted in R (version `r R.version.string`) using the following packages:
+
+```{r package-versions, echo=TRUE}
+sessionInfo()
+```
+
+**Key packages:**
+
+- `tidyverse` (`r packageVersion("tidyverse")`): Data manipulation and visualization
+- `fixest` (`r packageVersion("fixest")`): Fast fixed-effects regression with robust standard errors
+- `oaxaca` (`r packageVersion("oaxaca")`): Oaxaca-Blinder decomposition
+- `ranger` (`r packageVersion("ranger")`): Random Forest implementation
+- `xgboost` (`r packageVersion("xgboost")`): Gradient boosting
+- `knitr` (`r packageVersion("knitr")`) and `kableExtra` (`r packageVersion("kableExtra")`): Table formatting
+
+**Reproducibility**: Setting `set.seed(42)` ensures reproducible results. All code is embedded in this R Markdown document, enabling full replication.
+
+**Data availability**: Data generation code is included in Chapter 3. Real-world replication would require access to confidential administrative data (e.g., German social security records) or survey data (e.g., German Socio-Economic Panel).
+
+
+
+\listoffigures
+\listoftables 
+
+
+---
+
+**END OF REPORT**
+
+This comprehensive analysis demonstrates competencies in:
+
+- Economic theory (human capital, labor economics, institutional analysis)
+- Econometric methodology (regression, decomposition, causal inference)
+- Machine learning (Random Forest, XGBoost, ensemble methods)
+- Statistical programming (R, data simulation, visualization)
+- Research communication (academic writing, policy translation)
+
+**Note**: Data is simulated for demonstration purposes. Methodology follows rigorous academic standards applicable to real-world labor market research.
